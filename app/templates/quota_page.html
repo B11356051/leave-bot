@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}我的假期天數{% endblock %}
+{% block body %}
+<div class="card" style="max-width:560px;margin:0 auto">
+  <h1>我的假期天數</h1>
+  <p class="muted">{{ s.unit_name }} {{ s.rank }} {{ s.name }}</p>
+  {% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <table>
+    <tr><th>假別</th><th>還可以請</th></tr>
+    {% for b in balances %}<tr><td>{{ b["假別"] }}</td><td>{{ b["可申請天數"] }} 天</td></tr>{% endfor %}
+  </table>
+  <p class="muted">榮譽假、慰勞假由行政人員設定；事假、病假、婚假、喪假、陪產假是規定的額度，系統自動帶入。</p>
+
+  {% if changes %}
+  <h2>行政人員修改紀錄</h2>
+  <table>
+    <tr><th>時間</th><th>假別</th><th>修改</th><th>修改人</th><th>原因</th></tr>
+    {% for c in changes %}<tr><td>{{ c.created_at[:16] }}</td><td>{{ c.leave_type }}</td><td>{{ c.old_days }} → {{ c.new_days }} 天</td>
+      <td>{{ c.changed_by or "—" }}</td><td>{{ c.reason or "" }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  {% for d in disputes %}
+  <div class="card" style="margin-top:12px">
+    <b>疑問 #{{ d.id }}</b> <span class="tag">{{ d.status }}</span> <span class="muted">{{ d.created_at[:16] }}</span>
+    <p>{{ d.question }}</p>
+    {% if d.assigned_admin and not d.admin_at %}<p class="muted">負責的行政人員：{{ d.assigned_admin }}</p>{% endif %}
+    {% if d.admin_at %}<p class="muted">行政人員 {{ d.admin_by or "" }}：{{ d.admin_reply or "" }}</p>{% endif %}
+    {% if d.escalated_at %}<p class="muted">已轉給主管 {{ d.escalated_at[:16] }}{% if d.escalate_note %}：{{ d.escalate_note }}{% endif %}</p>{% endif %}
+    {% if d.sup_at %}<p class="muted">主管 {{ d.sup_by or "" }}：{{ d.sup_reply or "" }}</p>{% endif %}
+    {% if d.status == "行政人員駁回" %}
+    <form method="post" action="/quota/{{ token }}">
+      <input type="hidden" name="action" value="escalate"><input type="hidden" name="did" value="{{ d.id }}">
+      <label>還是覺得有問題？可以補充說明，轉給主管處理</label>
+      <textarea name="text" maxlength="500" placeholder="補充說明（選填）"></textarea>
+      <button style="margin-top:6px">轉給主管</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if can_ask %}
+  <h2>對天數有疑問？</h2>
+  <form method="post" action="/quota/{{ token }}">
+    <input type="hidden" name="action" value="ask">
+    <textarea name="text" required maxlength="500" placeholder="例如：我上個月獲頒榮譽假 2 天，但天數好像沒有加上去"></textarea>
+    <button style="width:100%;margin-top:8px;padding:10px">送給行政人員</button>
+  </form>
+  <p class="muted">會先送給行政人員處理。如果行政人員認為不用改而駁回，你可以在這裡按「轉給主管」，由主管決定。</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}排休小助理{% endblock %}</title>
+<style>
+  :root { --green:#2f6b3a; --bg:#f4f6f3; --line:#d9ded6; --red:#b3261e; --amber:#a15c00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif; background:var(--bg); color:#1d211c; line-height:1.6; }
+  header { background:var(--green); color:#fff; padding:12px 20px; display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+  header b { font-size:18px; }
+  header a { color:#e6f1e7; text-decoration:none; }
+  header a:hover { text-decoration:underline; }
+  main { max-width:1000px; margin:20px auto; padding:0 16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  h1 { font-size:22px; margin:0 0 12px; } h2 { font-size:18px; margin:0 0 10px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:#56604f; font-weight:600; }
+  label { display:block; font-weight:600; margin:12px 0 4px; }
+  input[type=text], input[type=password], textarea, select { width:100%; padding:8px 10px; border:1px solid #bfc7bb; border-radius:6px; font:inherit; }
+  textarea { min-height:90px; }
+  button, .btn { display:inline-block; background:var(--green); color:#fff; border:0; border-radius:6px; padding:8px 16px; font:inherit; cursor:pointer; text-decoration:none; }
+  button.secondary, .btn.secondary { background:#fff; color:var(--green); border:1px solid var(--green); }
+  button.danger { background:var(--red); }
+  button.warn { background:var(--amber); }
+  .muted { color:#6b7466; font-size:13px; }
+  .error { background:#fdecea; color:var(--red); padding:10px 12px; border-radius:6px; margin-bottom:12px; }
+  .ok { background:#e7f3e8; color:var(--green); padding:10px 12px; border-radius:6px; margin-bottom:12px; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#e9ece7; }
+  .tag.待審核 { background:#fff3d6; color:#7a4b00; } .tag.審核中 { background:#dfeaff; color:#1f4fa8; }
+  .tag.已核准 { background:#e0f1e2; color:#1f5a2a; } .tag.已駁回, .tag.已取消 { background:#eee; color:#666; }
+  .tag.退回補件 { background:#fde2e0; color:#9a1f17; } .tag.草稿 { background:#f0f0f0; }
+  .short { color:var(--red); font-weight:600; } .tight { color:var(--amber); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .notice { font-size:13px; color:#6b7466; border-left:3px solid var(--line); padding-left:10px; }
+</style>
+</head>
+<body>
+{% block header %}<header><b>排休小助理</b><span class="muted" style="color:#cfe3d1">課程模擬系統・使用虛構資料</span></header>{% endblock %}
+<main>{% block body %}{% endblock %}</main>
+</body>
+</html>

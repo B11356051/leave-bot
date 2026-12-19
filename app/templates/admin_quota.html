@@ -1,0 +1,61 @@
+{% extends "admin_base.html" %}
+{% block title %}假期天數{% endblock %}
+{% block body %}
+{% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% set sup = request.state.admin_role == "主管" %}
+<div class="card">
+  <h1>官兵對假期天數的疑問</h1>
+  <p class="muted">官兵在 LINE 輸入「假期疑問」就能寫下疑問，<b>先送給行政人員</b>。
+    疑問會送給<b>填寫或最後修改這個人天數的行政人員</b>，由他「調整天數」或「駁回（無需更改）」（沒有修改紀錄的人才會送給所有行政人員）；被駁回的官兵如果還有疑問，可以<b>轉給主管</b>，這時只有主管能處理，主管的決定就是最後結果（第一關駁回的人不能再當第二關的主管）。
+    結果都會用 LINE 通知本人。自己的疑問不能自己處理。</p>
+  <table>
+    <tr><th>#</th><th>官兵</th><th>疑問</th><th>狀態與處理</th></tr>
+    {% for d in disputes %}
+    {% set qq = quota.get(d.soldier_id, {}) %}
+    <tr>
+      <td>{{ d.id }}<br><span class="muted">{{ d.created_at[:16] }}</span></td>
+      <td>{{ d.unit_name }}<br>{{ d.rank }} {{ d.name }}<br><span class="muted">目前：榮譽假 {{ qq.get('榮譽假', 0) }}、慰勞假 {{ qq.get('慰勞假', 0) }} 天</span></td>
+      <td>{{ d.question }}
+        {% if d.admin_at %}<p class="muted">行政人員 {{ d.admin_by or "" }}（{{ d.admin_at[:16] }}）：{{ d.admin_reply or "" }}</p>{% endif %}
+        {% if d.escalated_at %}<p class="muted">⬆️ 官兵轉給主管（{{ d.escalated_at[:16] }}）{% if d.escalate_note %}：{{ d.escalate_note }}{% endif %}</p>{% endif %}
+        {% if d.sup_at %}<p class="muted">主管 {{ d.sup_by or "" }}（{{ d.sup_at[:16] }}）：{{ d.sup_reply or "" }}</p>{% endif %}
+      </td>
+      <td><span class="tag {% if d.status in ('待行政人員處理', '待主管處理') %}待審核{% endif %}">{{ d.status }}</span>
+        {% if d.status == "待行政人員處理" and d.assigned_admin %}<br><span class="muted">負責：{{ d.assigned_admin }}</span>{% endif %}
+        {% if d.soldier_id == request.state.admin_soldier_id %}
+        <p class="muted">這是你自己的疑問，不能自己處理{% if d.status == "待行政人員處理" and d.assigned_admin %}，由 {{ d.assigned_admin }} 處理{% endif %}。</p>
+        {% elif (d.status == "待行政人員處理" and (not d.assigned_admin or d.assigned_admin == request.state.admin_name))
+              or (d.status == "待主管處理" and sup and d.admin_by != request.state.admin_name) %}
+        <form method="post" action="/admin/quota/{{ d.id }}" style="margin-top:6px">
+          <textarea name="reply" maxlength="300" placeholder="回覆官兵（駁回必填）" style="min-height:60px"></textarea>
+          <div class="row" style="gap:4px;margin-top:4px">
+            榮譽假 <input type="text" inputmode="numeric" pattern="[0-9]{1,2}" name="honor" value="{{ qq.get('榮譽假', 0) }}" style="width:52px">
+            慰勞假 <input type="text" inputmode="numeric" pattern="[0-9]{1,2}" name="comfort" value="{{ qq.get('慰勞假', 0) }}" style="width:52px">
+          </div>
+          <div class="row" style="margin-top:6px">
+            <button name="action" value="adjust">調整天數</button>
+            <button name="action" value="reject" class="secondary">駁回（無需更改）</button>
+          </div>
+        </form>
+        {% elif d.status == "待主管處理" %}<p class="muted">已轉給主管，等{% if d.admin_by == request.state.admin_name %}其他{% endif %}主管處理</p>
+        {% elif d.status == "待行政人員處理" %}<p class="muted">等 {{ d.assigned_admin }} 處理</p>{% endif %}
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="4" class="muted">沒有疑問</td></tr>{% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>假期天數修改紀錄</h2>
+  <p class="muted">行政人員在「人員與綁定」或處理疑問時修改榮譽假、慰勞假天數，都會記錄在這裡（請假核准後自動扣的天數不在這裡）。</p>
+  <table>
+    <tr><th>時間</th><th>官兵</th><th>假別</th><th>修改</th><th>修改人</th><th>原因</th></tr>
+    {% for c in changes %}
+    <tr><td>{{ c.created_at[:16] }}</td><td>{{ c.unit_name }} {{ c.rank }} {{ c.name }}</td><td>{{ c.leave_type }}</td>
+      <td>{{ c.old_days }} → {{ c.new_days }} 天</td><td>{{ c.changed_by or "—" }}</td>
+      <td>{{ c.reason or "" }}{% if c.dispute_id %} <span class="muted">（疑問 #{{ c.dispute_id }}）</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">還沒有修改紀錄</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+# Python 環境與暫存
+.venv/
+__pycache__/
+*.pyc
+
+# 金鑰與密碼（絕對不能上傳）
+.env
+
+# 資料庫與上傳的證明文件（含個資、密碼雜湊、LINE 使用者 ID）
+data/*.db
+data/*.db-*
+data/uploads/
+backups/
+logs/
+
+# 影片太大，放 YouTube，README 貼網址
+操作影片/
+
+# Office 開檔時產生的暫存檔
+~$*
+
+# 簡報與講稿只留在自己電腦
+*.pptx
+簡報講稿.md

@@ -1,0 +1,140 @@
+{% extends "admin_base.html" %}
+{% block title %}統計儀表板{% endblock %}
+{% block body %}
+<style>
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:8px 0 4px; }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
+  .tile .k { font-size:13px; color:#6b7466; }
+  .tile .v { font-size:28px; font-weight:600; line-height:1.3; }
+  .tile .v small { font-size:15px; font-weight:400; }
+  .tile .s { font-size:12px; color:#6b7466; }
+  .bars { display:grid; grid-template-columns:auto 1fr auto; gap:8px 10px; align-items:center; font-size:14px; }
+  .bar { height:14px; background:#eef1ec; border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--green); border-radius:0 4px 4px 0; min-width:2px; }
+  .bar:hover i { background:#245530; }
+  .cols { display:flex; gap:10px; align-items:flex-end; height:150px; padding-top:18px; border-bottom:1px solid var(--line); }
+  .cols .c { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; font-size:12px; }
+  .cols .c i { width:60%; max-width:44px; background:var(--green); border-radius:4px 4px 0 0; min-height:2px; }
+  .cols .c:hover i { background:#245530; }
+  .cols .c b { font-weight:600; font-size:12px; margin-bottom:2px; }
+  .cols-x { display:flex; gap:10px; font-size:12px; color:#6b7466; } .cols-x span { flex:1; text-align:center; }
+</style>
+<div class="card">
+  <h1>統計儀表板</h1>
+  <p class="muted">對話紀錄只記錄使用的功能、回覆時間和 AI 有沒有通過檢查，不記錄訊息內容。滑鼠停在長條上可以看詳細數字。</p>
+</div>
+
+<div class="card">
+  <h2>各單位休假使用率（{{ d.year }} 年）</h2>
+  <p class="muted">使用率＝榮譽假和慰勞假已核准的天數 ÷（已核准天數＋剩餘天數）。已核准、還沒開始的休假也算已使用（核准時就扣天數）。</p>
+  <div class="bars">
+    {% for u in d.units %}
+    <span>{{ u.name }}</span>
+    <div class="bar" title="{{ u.name }}：已核准 {{ u.reward_used }} 天、剩餘 {{ u.reward_left }} 天"><i style="width:{{ u.rate or 0 }}%"></i></div>
+    <span><b>{{ u.rate if u.rate is not none else "—" }}{% if u.rate is not none %}%{% endif %}</b> <span class="muted">（{{ u.reward_used }} / {{ u.reward_used + u.reward_left }} 天）</span></span>
+    {% endfor %}
+  </div>
+  <table style="margin-top:14px">
+    <tr><th>單位</th><th>人數</th><th>今年已核准（所有假別）</th><th>平均每人</th><th>各假別天數</th></tr>
+    {% for u in d.units %}
+    <tr><td>{{ u.name }}</td><td>{{ u.heads }}</td><td>{{ u.total_days }} 天</td><td>{{ u.per_person }} 天</td>
+      <td>{% for t, n in u.by_type %}{{ t }} {{ n }}{% if not loop.last %}、{% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>AI 正確率（最近 30 天）</h2>
+  <p class="muted">AI 每次判斷或寫的文字，程式都會檢查。沒通過的不會送出，會改用程式的標準回覆，所以這裡的數字代表「AI 自己做對的比例」，不是官兵收到錯誤訊息的比例。</p>
+  {% set labels = {"intent": ("判斷使用者想做什麼", "沒被規則修正的比例"), "phrase": ("回給官兵的文字", "數字、日期、星期都正確"), "proactive": ("AI 主動提醒的文字", "日期、星期、繁體中文都正確"), "copilot": ("後台 AI 助手的摘要", "數字、星期都正確")} %}
+  <div class="tiles">
+    {% for k, (title, sub) in labels.items() %}{% set c = d.checks.get(k) %}
+    <div class="tile"><div class="k">{{ title }}</div>
+      <div class="v">{{ c.rate if c and c.rate is not none else "—" }}{% if c and c.rate is not none %}<small>%</small>{% endif %}</div>
+      <div class="s">{{ sub }}{% if c %}（{{ c.ok }} / {{ c.n }} 次）{% else %}（還沒有資料）{% endif %}</div></div>
+    {% endfor %}
+    <div class="tile"><div class="k">AI 審核建議被採納</div>
+      <div class="v">{{ c.review_agree_rate if c.review_agree_rate is not none else "—" }}{% if c.review_agree_rate is not none %}<small>%</small>{% endif %}</div>
+      <div class="s">行政人員的決定和 AI 建議相同（{{ c.review_agreed }} / {{ c.review_decided }} 筆）</div></div>
+    <div class="tile"><div class="k">AI 主動提醒被確認發送</div>
+      <div class="v">{{ d.pro_rate if d.pro_rate is not none else "—" }}{% if d.pro_rate is not none %}<small>%</small>{% endif %}</div>
+      <div class="s">行政人員看過後發送 {{ d.pro_sent }} 則、略過 {{ d.pro_skipped }} 則</div></div>
+    <div class="tile"><div class="k">誤轉給行政人員</div>
+      <div class="v">{{ d.inq_wrong }}<small> 則</small></div>
+      <div class="s">轉給行政人員的問題共 {{ d.inq_total }} 則，其中被撤回的誤轉</div></div>
+  </div>
+  {% if d.top_reasons %}
+  <p style="margin-bottom:4px"><b>最常被程式擋下的原因</b></p>
+  <table><tr><th>原因</th><th>次數</th></tr>
+    {% for r in d.top_reasons %}<tr><td>{{ r.reason }}</td><td>{{ r.n }}</td></tr>{% endfor %}</table>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>平均審核時間</h2>
+  <p>全部：平均 <b style="font-size:22px">{{ d.review_avg if d.review_avg is not none else "—" }}</b> 小時，中位數 {{ d.review_median if d.review_median is not none else "—" }} 小時
+    <span class="muted">（從官兵送出到行政人員第一次處理，共 {{ d.review_n }} 筆）</span></p>
+  <p class="muted" style="margin:0">最近 6 個月（依處理完成的月份）</p>
+  <div class="cols">
+    {% for x in d.months %}
+    <div class="c" title="{{ x.month }}：{% if x.hours is not none %}平均 {{ x.hours }} 小時，{{ x.n }} 筆{% else %}沒有資料{% endif %}">
+      {% if x.hours is not none %}<b>{{ x.hours }}</b><i style="height:{{ (x.hours / d.max_hours * 100)|round(0) }}%"></i>{% else %}<span class="muted">—</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="cols-x">{% for x in d.months %}<span>{{ x.month }}</span>{% endfor %}</div>
+  {% if d.unit_hours %}
+  <table style="margin-top:14px"><tr><th>單位</th><th>平均審核時間</th><th>筆數</th></tr>
+    {% for u in d.unit_hours %}<tr><td>{{ u.unit }}</td><td>{{ u.hours }} 小時</td><td>{{ u.n }}</td></tr>{% endfor %}</table>
+  {% endif %}
+  {% if d.oldest_pending %}<p class="muted">目前等最久的待審核申請：{{ d.oldest_pending[:16] }} 送出或更新。</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>報告評估指標</h2>
+  <p class="muted">對應報告第 6 點的評估指標。統計期間：最近 30 天。</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
+  <div class="card">
+    <h2>1. 查詢效率</h2>
+    <p>平均回覆時間：<b style="font-size:22px">{{ m.avg_sec }}</b> 秒（共 {{ m.total_msgs }} 則對話）</p>
+    <table>
+      <tr><th>功能</th><th>次數</th><th>平均秒數</th></tr>
+      {% for f in m.by_func %}<tr><td>{{ f.function }}</td><td>{{ f.n }}</td><td>{{ (f.avg_ms / 1000)|round(1) }}</td></tr>{% else %}<tr><td colspan="3" class="muted">還沒有資料</td></tr>{% endfor %}
+    </table>
+    <p class="muted">AI 模式占 {{ m.ai_ratio }}%（其餘為關鍵字備援模式）</p>
+  </div>
+  <div class="card">
+    <h2>2. 申請完整度</h2>
+    <p>退件比例：<b style="font-size:22px">{{ m.return_rate }}%</b></p>
+    <p class="muted">送出 {{ m.submitted }} 次，被退回補件 {{ m.returned }} 次。表單會先檢查必填事由與文件，目標是讓這個比例下降。</p>
+  </div>
+  <div class="card">
+    <h2>3. 排程效率</h2>
+    <p>平均審核時間：<b style="font-size:22px">{{ m.review_hours if m.review_hours is not none else "—" }}</b> 小時</p>
+    <p class="muted">從送出到行政人員處理完成，已處理 {{ m.reviewed }} 筆。</p>
+  </div>
+  <div class="card">
+    <h2>4. 排程公平性</h2>
+    <p>被要求調整次數：最多 <b>{{ m.adj_max }}</b> 次，平均 {{ m.adj_avg }} 次，標準差 {{ m.adj_stdev }}</p>
+    <table><tr><th>調整次數</th><th>人數</th></tr>
+      {% for c, n in m.adj_dist %}<tr><td>{{ c }} 次</td><td>{{ n }} 人</td></tr>{% endfor %}</table>
+    <p class="muted">標準差越小，代表讓步的負擔分得越平均。</p>
+  </div>
+  <div class="card">
+    <h2>5. 使用便利性</h2>
+    <p>持續使用人數：<b style="font-size:22px">{{ m.active_users }}</b> / 已綁定 {{ m.bound }} 人</p>
+    <p class="muted">平均每完成一次申請的對話則數：{{ m.msgs_per_app if m.msgs_per_app is not none else "—" }}</p>
+  </div>
+  <div class="card">
+    <h2>6. 人機協作</h2>
+    <p>AI 審核建議採納率：<b style="font-size:22px">{{ c.review_agree_rate if c.review_agree_rate is not none else "—" }}</b>{% if c.review_agree_rate is not none %}%{% endif %}</p>
+    <p class="muted">AI 分析過、之後由行政人員做出決定的申請共 {{ c.review_decided }} 筆，其中 {{ c.review_agreed }} 筆的決定和 AI 建議相同。不同的部分代表人有修正 AI 的判斷。</p>
+    <p>AI 回覆草稿保留程度：<b>{{ c.draft_similarity if c.draft_similarity is not none else "—" }}</b>{% if c.draft_similarity is not none %}%{% endif %}
+      <span class="muted">（{{ c.draft_used }} 則回覆，比較送出內容和 AI 草稿的相似度）</span></p>
+    <p>AI 主動提醒：提出 <b>{{ c.pro_total }}</b> 則，已發送 {{ c.pro_sent }} 則（AI 自動發送 {{ c.pro_auto }} 則、行政人員確認 {{ c.pro_sent - c.pro_auto }} 則）、略過 {{ c.pro_skipped }} 則；
+      官兵回覆「好」{{ c.pro_yes }} 則、「不用」{{ c.pro_no }} 則。</p>
+    <p class="muted">AI 建議次數：審核 {{ c.counts.get("review", 0) }}、方案說明 {{ c.counts.get("plan", 0) }}、回覆草稿 {{ c.counts.get("inquiry", 0) }}；多步驟對話 {{ m.by_func|selectattr("function", "equalto", "multi_step")|map(attribute="n")|sum }} 次。</p>
+  </div>
+</div>
+{% endblock %}

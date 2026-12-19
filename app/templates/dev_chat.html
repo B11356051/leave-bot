@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}LINE 模擬器{% endblock %}
+{% block body %}
+<style>
+  .wrap { display:grid; grid-template-columns: minmax(0,1fr) 300px; gap:16px; }
+  @media (max-width:760px){ .wrap { grid-template-columns:1fr; } }
+  #log { height:460px; overflow-y:auto; background:#8fa8c4; border-radius:10px; padding:12px; }
+  .msg { max-width:80%; padding:8px 12px; border-radius:14px; margin:6px 0; white-space:pre-wrap; word-break:break-word; font-size:14px; }
+  .me { background:#8de055; margin-left:auto; border-bottom-right-radius:4px; }
+  .bot { background:#fff; border-bottom-left-radius:4px; }
+  .bot a { color:#1f4fa8; }
+  .typing { color:#eef; font-size:13px; }
+  .noti { font-size:13px; border-bottom:1px solid var(--line); padding:6px 0; white-space:pre-wrap; }
+  .chips button { font-size:13px; padding:4px 10px; margin:2px; }
+</style>
+<div class="card">
+  <h1>LINE 模擬器</h1>
+  <p class="muted">不用 LINE 也能測試。每個「模擬帳號」就像一支手機，第一次要先用綁定碼綁定（到<a href="/admin/soldiers" target="_blank">後台</a>產生）。</p>
+  <div class="row">
+    <label style="margin:0">模擬帳號</label>
+    <select id="user" style="width:auto">
+      {% for i in range(1, 6) %}<option value="phone{{ i }}">手機 {{ i }}</option>{% endfor %}
+    </select>
+  </div>
+</div>
+<div class="wrap">
+  <div class="card">
+    <div id="log"></div>
+    <div class="chips" style="margin:8px 0">
+      <button class="secondary" data-t="我還剩幾天假？">我還剩幾天假？</button>
+      <button class="secondary" data-t="病假要附什麼文件？">病假要附什麼文件？</button>
+      <button class="secondary" data-t="我想申請榮譽假">我想申請榮譽假</button>
+      <button class="secondary" data-t="查進度">查進度</button>
+      <button class="secondary" data-t="重新開始">重新開始</button>
+    </div>
+    <form id="f" class="row">
+      <input id="t" type="text" placeholder="輸入訊息…" style="flex:1" autocomplete="off">
+      <button>傳送</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>推播通知</h2>
+    <p class="muted">行政人員審核後的 LINE 推播會顯示在這裡。</p>
+    <div id="noti"></div>
+  </div>
+</div>
+<script>
+const log = document.getElementById('log'), userSel = document.getElementById('user');
+const histories = {};
+function esc(s){ return s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function linkify(s){ return esc(s).replace(/(https?:\/\/[^\s）)]+)/g, '<a href="$1" target="_blank">$1</a>'); }
+function add(who, text){
+  const u = userSel.value; (histories[u] ||= []).push([who, text]); render();
+}
+function render(){
+  log.innerHTML = (histories[userSel.value] || []).map(([w,t]) =>
+    `<div class="msg ${w}">${w==='bot'?linkify(t):esc(t)}</div>`).join('');
+  log.scrollTop = log.scrollHeight;
+}
+async function send(text){
+  if(!text.trim()) return;
+  add('me', text);
+  const typing = document.createElement('div'); typing.className='typing'; typing.textContent='小助理輸入中…';
+  log.appendChild(typing); log.scrollTop = log.scrollHeight;
+  try {
+    const r = await fetch('/dev/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({user: userSel.value, text})});
+    const d = await r.json(); typing.remove(); add('bot', d.reply ?? '（錯誤）');
+  } catch(e){ typing.remove(); add('bot', '（連線錯誤）'); }
+  loadNoti();
+}
+async function loadNoti(){
+  const r = await fetch('/dev/api/notifications?user=' + encodeURIComponent(userSel.value));
+  const list = await r.json();
+  document.getElementById('noti').innerHTML = list.length
+    ? list.map(n => `<div class="noti"><span class="muted">${n.created_at}</span>\n${linkify(n.message)}</div>`).join('')
+    : '<p class="muted">沒有通知</p>';
+}
+document.getElementById('f').onsubmit = e => { e.preventDefault(); const t = document.getElementById('t'); send(t.value); t.value=''; };
+document.querySelectorAll('.chips button').forEach(b => b.onclick = () => send(b.dataset.t));
+userSel.onchange = () => { render(); loadNoti(); };
+setInterval(loadNoti, 5000);
+add('bot', '（模擬器已連線）輸入「綁定 綁定碼」開始，或任意訊息看看。');
+loadNoti();
+</script>
+{% endblock %}

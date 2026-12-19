@@ -1,0 +1,143 @@
+{% extends "admin_base.html" %}
+{% block title %}行政人員與備份{% endblock %}
+{% block body %}
+{% if msg %}<div class="card" style="background:#eef7ee">{{ msg }}</div>{% endif %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <h1>行政人員帳號</h1>
+  <p class="muted">每位行政人員用自己的名稱和密碼登入。審核、關心交接、確認返營、回覆問題、換休、公告等紀錄都會寫上是誰做的。<br>
+    <b>主管</b>可以新增、停用行政人員，設定身分和「本人是哪位官兵」；<b>行政人員</b>處理日常業務，不能管理帳號。<br>
+    行政人員自己也會請假：設定好「本人是哪位官兵」後，<b>他自己的假、換休、問題、返營就只能由其他行政人員決定</b>。</p>
+  {% set sup = me.role == "主管" %}
+  <table>
+    <tr><th>名稱</th><th>身分</th><th>本人是哪位官兵</th><th>狀態</th><th>行政 LINE</th><th>新增者</th>{% if sup %}<th></th>{% endif %}</tr>
+    {% for a in admins %}
+    <tr><td>{{ a.name }}{% if a.id == me.id %} <span class="tag">我</span>{% endif %}</td>
+      <td>{% if sup and a.id != me.id %}
+        <form method="post" action="/admin/admins/{{ a.id }}/role" class="row" style="gap:6px">
+          <select name="role" style="width:auto">{% for r in ("主管", "行政人員") %}<option {% if r == a.role %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+          <button class="btn secondary" style="padding:2px 10px;font-size:13px">儲存</button></form>
+        {% else %}{% if a.role == "主管" %}<span class="tag" style="background:#2e6b34;color:#fff">主管</span>{% else %}行政人員{% endif %}{% endif %}</td>
+      <td>{% if sup %}<form method="post" action="/admin/admins/{{ a.id }}/soldier" class="row" style="gap:6px">
+          <select name="soldier_id" style="width:auto">
+            <option value="0">（不是官兵／還沒設定）</option>
+            {% for s in soldiers %}<option value="{{ s.id }}" {% if s.id == a.soldier_id %}selected{% endif %}>{{ s.unit_name }} {{ s.rank }} {{ s.name }}</option>{% endfor %}
+          </select>
+          <button class="btn secondary" style="padding:2px 10px;font-size:13px">儲存</button></form>
+        {% else %}{{ a.soldier_label or "（未設定）" }}{% endif %}</td>
+      <td>{{ "可登入" if a.active else "已停用" }}</td><td>{{ "✔ 已綁定" if a.has_line else "未綁定" }}</td>
+      <td>{{ "初始帳號" if a.created_by == "系統" else (a.created_by or "") }}</td>
+      {% if sup %}<td>{% if a.id != me.id %}
+        <form method="post" action="/admin/admins/{{ a.id }}/active" style="display:inline"
+              {% if a.active %}onsubmit="return confirm('確定停用這個帳號？停用後他就不能登入，過去的紀錄會保留。')"{% endif %}>
+          <input type="hidden" name="active" value="{{ 0 if a.active else 1 }}">
+          <button class="btn secondary" style="padding:2px 10px;font-size:13px">{{ "停用" if a.active else "恢復" }}</button>
+        </form>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+  </table>
+  {% if admins|selectattr("active")|list|length < 2 %}
+  <p class="short" style="margin-top:8px">⚠ 目前只有一位行政人員。如果他自己請假，就沒有人能審核，建議至少再新增一位行政人員。</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>我的行政 LINE（{{ me.name }}）</h2>
+  <p class="muted">這是<b>行政人員專用</b>的 LINE 官方帳號，和官兵請假用的「排休小助理」不同。綁定後，需要你決定的事（官兵申請恢復休假、收假沒回報返營）
+    會傳到這個帳號，按訊息下方的按鈕就能處理，不用開後台；每天早上還會收到一則待辦摘要，隨時輸入「待辦」也能查看。<br>
+    你自己請假、查假期，還是用一般的排休小助理帳號。</p>
+  {% if not line.friend_qr %}
+  <div class="ai-box"><div class="ai-title">還沒設定行政人員專用的 LINE 帳號</div>
+    <div>1. 到 LINE Developers 建立第二個 Messaging API channel（例如取名「排休小助理・行政」）。<br>
+      2. Webhook URL 填 <code>{{ base_url }}/callback/admin</code>，並開啟「Use webhook」。<br>
+      3. 雙擊 leave-bot 資料夾裡的 <code>set_admin_line.bat</code>，貼上這個 channel 的 Channel secret 和 Channel access token。<br>
+      設定好之後，這裡會出現行政帳號的 QR Code。還沒設定前，行政推播會暫時用一般的排休小助理帳號發送。</div></div>
+  {% endif %}
+  <div class="row" style="gap:24px;align-items:flex-start;flex-wrap:wrap">
+    {% if line.friend_qr %}
+    <div style="text-align:center">
+      <div style="font-weight:bold">① 加「行政人員專用」帳號好友</div>
+      <div>{{ line.friend_qr | safe }}</div>
+      <div class="muted" style="font-size:13px">用手機 LINE 掃描，或搜尋 ID：{{ line.bot_id }}<br>
+        <a href="{{ line.friend_url }}" target="_blank" rel="noopener">手機上直接點這裡</a></div>
+    </div>
+    {% endif %}
+    {% if bind_code %}
+    {% if line.bind_qr %}
+    <div style="text-align:center">
+      <div style="font-weight:bold">② 掃描後按「傳送」就綁定好了</div>
+      <div>{{ line.bind_qr | safe }}</div>
+      <div class="muted" style="font-size:13px">會打開行政帳號的聊天室，綁定碼已經幫你填好<br>
+        <a href="{{ line.bind_url }}" target="_blank" rel="noopener">手機上直接點這裡</a></div>
+    </div>
+    {% endif %}
+    <div class="ai-box" style="flex:1;min-width:240px"><div class="ai-title">或自己傳給{{ "行政人員專用帳號" if line.friend_qr else "排休小助理" }}：</div>
+      <div style="font-size:22px;font-weight:bold;letter-spacing:2px">行政綁定 {{ bind_code }}</div>
+      <div class="muted">{{ bind_minutes }} 分鐘內有效，只能用一次，請不要給別人。</div></div>
+    {% endif %}
+  </div>
+  {% if me.line_user_id %}
+  <p>✔ 已綁定行政 LINE</p>
+  <form method="post" action="/admin/admins/line/unbind" onsubmit="return confirm('解除後就不會再收到 LINE 推播，確定嗎？')">
+    <button class="btn secondary">解除綁定</button></form>
+  {% else %}
+  <form method="post" action="/admin/admins/line/code"><button>產生 LINE 綁定碼</button></form>
+  {% endif %}
+</div>
+
+{% if me.role == "主管" %}
+<div class="card">
+  <h2>新增行政人員</h2>
+  <form method="post" action="/admin/admins/add" style="max-width:380px">
+    <label for="n">名稱（登入時輸入，紀錄上也會顯示這個名稱）</label>
+    <input id="n" type="text" name="name" maxlength="20" placeholder="例如：小黑" required>
+    <label for="role">身分</label>
+    <select id="role" name="role"><option selected>行政人員</option><option>主管</option></select>
+    <label for="sid">本人是哪位官兵（他自己的假要由其他行政人員審核）</label>
+    <select id="sid" name="soldier_id">
+      <option value="0">（不是官兵／之後再設定）</option>
+      {% for s in soldiers %}<option value="{{ s.id }}">{{ s.unit_name }} {{ s.rank }} {{ s.name }}</option>{% endfor %}
+    </select>
+    <label for="p1">密碼（至少 8 個字）</label>
+    <input id="p1" type="password" name="password" minlength="8" autocomplete="new-password" required>
+    <label for="p2">再輸入一次密碼</label>
+    <input id="p2" type="password" name="password2" minlength="8" autocomplete="new-password" required>
+    <p class="muted">建好後請當面把密碼告訴他，不要用 LINE 傳。</p>
+    <p><button type="submit">新增行政人員</button></p>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>改我的密碼（{{ me.name }}）</h2>
+  <form method="post" action="/admin/admins/password" style="max-width:380px">
+    <label for="o">原本的密碼</label>
+    <input id="o" type="password" name="old" autocomplete="current-password" required>
+    <label for="q1">新密碼（至少 8 個字）</label>
+    <input id="q1" type="password" name="password" minlength="8" autocomplete="new-password" required>
+    <label for="q2">再輸入一次新密碼</label>
+    <input id="q2" type="password" name="password2" minlength="8" autocomplete="new-password" required>
+    <p><button type="submit">更新密碼</button></p>
+  </form>
+</div>
+
+<div class="card">
+  <h2>資料庫備份</h2>
+  <p>系統每天自動備份一次，保留最近 {{ backup.keep }} 天，證明文件也會一起複製。</p>
+  <p>備份位置：<code>{{ backup.dir }}</code></p>
+  <p>目前有 {{ backup.count }} 份{% if backup.last %}，最近一份：<code>{{ backup.last }}</code>（{{ backup.last_time }}）{% endif %}</p>
+  <form method="post" action="/admin/backup"><button class="btn secondary">立即備份</button></form>
+  <h3 style="margin-top:16px">系統停擺紀錄</h3>
+  <p class="muted">系統每 10 分鐘確認一次自己還在運作。停擺超過 1 小時（電腦睡眠、關機、斷網），恢復後會用行政 LINE 通知大家。</p>
+  {% if backup.downtimes %}
+  <table>
+    <tr><th>停擺時間</th><th>多久</th><th>已通知</th></tr>
+    {% for d in backup.downtimes %}
+    <tr><td>{{ d.start_at }} ～ {{ d.end_at }}</td>
+      <td>{% set h = d.minutes // 60 %}{% if h %}{{ h }} 小時 {% endif %}{{ d.minutes % 60 }} 分</td>
+      <td>{{ "是" if d.notified else "否" }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">目前沒有停擺紀錄。</p>{% endif %}
+</div>
+{% endblock %}

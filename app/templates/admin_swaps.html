@@ -1,0 +1,32 @@
+{% extends "admin_base.html" %}
+{% block title %}換休{% endblock %}
+{% block body %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div class="card">
+  <h1>換休申請</h1>
+  <p class="muted">流程：申請人在 LINE 提出 → 對方在 LINE 同意 → <b>主管核准</b>後，兩人的休假日期互換。只限同單位、天數相同的休假，所以單位人力不會改變。雙方同意時，系統會用 LINE 通知主管。</p>
+  <table>
+    <tr><th>單號</th><th>申請人</th><th>對象</th><th>狀態</th><th></th></tr>
+    {% for w in swaps %}
+    <tr>
+      <td>{{ w.id }}<br><span class="muted">{{ w.created_at[:16] }}</span></td>
+      <td>{{ w.a_name }}<br><span class="muted">#{{ w.requester_request_id }} {{ w.a_start }} ~ {{ w.a_end }}</span></td>
+      <td>{{ w.b_name }}<br><span class="muted">#{{ w.target_request_id }} {{ w.b_start }} ~ {{ w.b_end }}</span></td>
+      <td><span class="tag">{{ w.status }}</span>{% if w.decided_by %} <span class="muted">{{ w.decided_by }}</span>{% endif %}{% if w.admin_note %}<br><span class="muted">{{ w.admin_note }}</span>{% endif %}</td>
+      <td>
+        {% if w.status == "待主管核准" %}
+          {% if request.state.admin_soldier_id in (w.requester_id, w.target_id) %}<span class="muted">你自己的，請其他主管處理</span>
+          {% elif request.state.admin_role == "主管" %}
+          <form method="post" action="/admin/swaps/{{ w.id }}" class="row">
+            <input type="text" name="note" placeholder="說明（選填）" style="width:160px">
+            <button name="action" value="approve">核准互換</button>
+            <button name="action" value="reject" class="danger">不核准</button>
+          </form>
+          {% else %}<span class="muted">等主管核准</span>{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="5" class="muted">沒有換休申請</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

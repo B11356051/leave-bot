@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}已送出{% endblock %}
+{% block body %}
+<div class="card">
+  <div class="ok">申請 #{{ r.id }} 已送出，狀態：{{ r.status }}</div>
+  <p>{{ r.leave_type }}　{{ r.start_date }} ~ {{ r.end_date }}（{{ r.days }} 天）</p>
+  <p>行政人員審核後會透過 LINE 通知你，可以關閉這個頁面回到 LINE 了。</p>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "admin_base.html" %}
+{% block title %}問題回覆{% endblock %}
+{% block body %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div class="card">
+  <h1>使用者的問題</h1>
+  <p class="muted">AI 在規定裡找不到答案、或使用者要求「問行政人員」時，問題會轉到這裡。回覆會用 LINE 通知本人。</p>
+  <table>
+    <tr><th>#</th><th>提問人</th><th>問題</th><th>回覆</th></tr>
+    {% for q in items %}
+    <tr>
+      <td>{{ q.id }}<br><span class="muted">{{ q.created_at[:16] }}</span></td>
+      <td>{{ q.unit_name }}<br>{{ q.rank }} {{ q.name }}</td>
+      <td>{{ q.question }}</td>
+      <td>
+        {% if q.status == "已回覆" %}{{ q.answer }}<br><span class="muted">{{ q.answered_at[:16] }}{% if q.answered_by %}・{{ q.answered_by }}{% endif %}</span>
+        {% else %}
+        <form method="post" action="/admin/inquiries/{{ q.id }}">
+          <textarea name="answer" id="ans-{{ q.id }}" style="min-height:80px" placeholder="輸入回覆"></textarea>
+          <div class="ai-box" id="ai-{{ q.id }}" style="display:none"></div>
+          <div class="row" style="margin-top:6px">
+            <button type="button" class="ai secondary"
+              onclick="askAI('/admin/ai/inquiry/{{ q.id }}', null, document.getElementById('ai-{{ q.id }}'), d => {
+                document.getElementById('ans-{{ q.id }}').value = d.text;
+                document.getElementById('ai-{{ q.id }}').innerHTML = aiHTML('AI 已擬好草稿，放在上面的輸入框', '', '依據：' + (d.basis.join('、') || '找不到相關規定') + '。請檢查、修改【請行政人員補充】的地方後再送出。', d.source);
+              })">🤖 AI 擬草稿</button>
+            <button>回覆並通知</button>
+          </div>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="4" class="muted">沒有問題</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

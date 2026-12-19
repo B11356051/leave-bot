@@ -1,0 +1,111 @@
+{% extends "admin_base.html" %}
+{% block title %}人員與綁定{% endblock %}
+{% block body %}
+{% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if code %}
+<div class="ok">綁定碼：<b style="font-size:20px;letter-spacing:2px">{{ code }}</b>　（24 小時內有效，請當面交給本人，請他在 LINE 輸入「綁定 {{ code }}」）</div>
+{% endif %}
+
+<div class="card">
+  <h1>人員與 LINE 綁定</h1>
+  <p class="muted">官兵加 LINE 好友後輸入「<b>新增人員</b>」，會收到只給他用的表單連結（30 分鐘有效），填好姓名、階級、職務和單位就自動加入。<b>榮譽假、慰勞假天數由行政人員設定</b>，每次修改都會記錄是誰改的、改了什麼（在「<a href="/admin/quota">假期天數</a>」頁），新加入的人會標示「待設定」，設定前他沒辦法請這兩種假。
+    自己加入的人會標示「<b>自行加入</b>」，請確認是不是本單位的人；有人亂填可以按「移除」（還沒有休假申請等紀錄的才能移除）。他們之後的休假申請一樣要你審核。</p>
+  <table>
+    <tr><th>#</th><th>單位</th><th>人員</th><th>榮譽假／慰勞假（剩餘天數）</th><th>被調整次數</th><th>LINE 綁定</th><th></th></tr>
+    {% for s in soldiers %}
+    <tr>
+      <td>{{ s.id }}</td><td>{{ s.unit_name }}</td>
+      <td>{{ s.rank }} {{ s.name }}（{{ s.role }}）
+        {% if s.self_registered %}<span class="tag 待審核">自行加入</span> <span class="muted">{{ (s.registered_at or '')[:16] }}</span>{% endif %}
+        <details class="edit"><summary>修改</summary>
+          <form method="post" action="/admin/soldiers/{{ s.id }}/edit" class="row" style="gap:4px;margin-top:4px">
+            <input type="text" name="name" value="{{ s.name }}" required maxlength="20" style="width:90px" title="姓名">
+            <input type="text" name="rank" value="{{ s.rank }}" required maxlength="10" style="width:64px" title="階級">
+            <input type="text" name="role" value="{{ s.role }}" required maxlength="10" style="width:64px" title="職務">
+            <select name="unit_id" style="width:auto" title="單位">{% for u in units %}<option value="{{ u.id }}" {% if u.id == s.unit_id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select>
+            <button class="secondary" style="padding:2px 8px;font-size:13px"
+              onclick="var f=this.form;if(f.unit_id.value!=='{{ s.unit_id }}')return confirm('確定把 {{ s.name }} 調到「'+f.unit_id.options[f.unit_id.selectedIndex].text+'」？\n還沒結束的休假會跟著調過去，代理人安排會清除。');">儲存</button>
+          </form></details></td>
+      <td>{% set qq = quota.get(s.id, {}) %}
+        {% if s.id == request.state.admin_soldier_id %}
+        榮譽假 {{ qq.get('榮譽假', 0) }}・慰勞假 {{ qq.get('慰勞假', 0) }}<br><span class="muted">你自己的天數，要由其他行政人員設定</span>
+        {% else %}
+        <form method="post" action="/admin/soldiers/{{ s.id }}/quota" class="row" style="gap:4px;flex-wrap:nowrap">
+          <input type="text" inputmode="numeric" pattern="[0-9]{1,2}" name="honor" value="{{ qq.get('榮譽假', 0) }}" style="width:52px" title="榮譽假">
+          <input type="text" inputmode="numeric" pattern="[0-9]{1,2}" name="comfort" value="{{ qq.get('慰勞假', 0) }}" style="width:52px" title="慰勞假">
+          <input type="text" name="reason" required maxlength="200" placeholder="修改原因（必填）" style="width:130px">
+          <button class="secondary" style="padding:2px 8px;font-size:13px">儲存</button>
+          {% if not s.quota_set %}<span class="tag 待審核">待設定</span>{% endif %}
+        </form>{% endif %}</td>
+      <td>{{ s.adjust_count }}</td>
+      <td>{% if s.line_user_id %}已綁定{% if s.line_user_id.startswith("dev-") %} <span class="muted">（模擬器）</span>{% endif %}{% else %}<span class="muted">未綁定</span>{% endif %}</td>
+      <td class="row">
+        <form method="post" action="/admin/soldiers/{{ s.id }}/code"><button class="secondary">產生綁定碼</button></form>
+        {% if s.line_user_id %}<form method="post" action="/admin/soldiers/{{ s.id }}/unbind"><button class="secondary">解除綁定</button></form>{% endif %}
+        {% if s.self_registered %}<form method="post" action="/admin/soldiers/{{ s.id }}/remove" onsubmit="return confirm('確定要移除 {{ s.name }} 嗎？')"><button class="danger">移除</button></form>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<style>
+  details.edit summary { display:inline; cursor:pointer; color:var(--green); font-size:13px; margin-left:4px; }
+  details.edit[open] summary { color:#6b7466; }
+</style>
+{% if changes %}
+<details class="card">
+  <summary style="cursor:pointer;font-weight:600">人員資料修改紀錄（最近 {{ changes|length }} 筆）</summary>
+  <table style="margin-top:10px">
+    <tr><th>時間</th><th>人員</th><th>項目</th><th>修改前</th><th>修改後</th><th>修改者</th></tr>
+    {% for c in changes %}
+    <tr><td>{{ c.created_at[:16] }}</td><td>#{{ c.soldier_id }} {{ c.now_name }}</td><td>{{ c.field }}</td>
+      <td>{{ c.old_value }}</td><td>{{ c.new_value }}</td><td>{{ c.changed_by or "" }}</td></tr>
+    {% endfor %}
+  </table>
+</details>
+{% endif %}
+
+<div class="card">
+  <h2>單位與最低留守人數</h2>
+  <p class="muted">請先在這裡建立你們的單位並設定最低留守人數，官兵加入時就能直接從清單選。官兵自己填的新單位也會加進來，但最低留守人數先設為 0（不檢查人力），請記得補設定，人力預警和排休建議才會準確。</p>
+  <form method="post" action="/admin/units/add" class="row" style="margin-bottom:10px">
+    <input type="text" name="name" required maxlength="20" placeholder="新單位名稱，例如：第三連" style="width:220px">
+    <input type="text" inputmode="numeric" pattern="[0-9]{1,3}" name="min_on_duty" required placeholder="最低留守人數" style="width:130px">
+    <button>新增單位</button>
+  </form>
+  <table>
+    <tr><th>單位</th><th>人數</th><th>最低留守人數</th></tr>
+    {% for u in units %}
+    <tr>
+      <td>{{ u.name }}{% if u.min_on_duty == 0 %} <span class="tag 待審核">還沒設定</span>{% endif %}</td>
+      <td>{{ u.headcount }} 人</td>
+      <td><form method="post" action="/admin/units/{{ u.id }}/min" class="row" style="gap:6px;flex-wrap:nowrap">
+        <input type="text" inputmode="numeric" pattern="[0-9]{1,3}" name="min_on_duty" value="{{ u.min_on_duty }}" style="width:80px">
+        <button class="secondary">儲存</button></form></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<details class="card">
+  <summary style="cursor:pointer;font-weight:600">行政人員代為新增（不會用 LINE 的人）</summary>
+  <form method="post" action="/admin/soldiers/add" style="margin-top:10px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+      <div><label>姓名</label><input type="text" name="name" required maxlength="20"></div>
+      <div><label>階級</label><input type="text" name="rank" required maxlength="10" placeholder="例如：上兵"></div>
+      <div><label>職務</label><input type="text" name="role" required maxlength="10" placeholder="例如：駕駛"></div>
+      <div><label>單位</label>
+        <select name="unit_id" id="unit_id" onchange="var o=this.value==='0',b=document.getElementById('unit_name');b.style.display=o?'':'none';b.required=o">
+          {% for u in units %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
+          <option value="0">其他（自己填寫）</option></select>
+        <input type="text" name="unit_name" id="unit_name" maxlength="20" placeholder="新單位名稱" style="margin-top:6px;display:none"></div>
+      <div><label>榮譽假天數</label><input type="text" inputmode="numeric" pattern="[0-9]{1,2}" name="honor" value="5"></div>
+      <div><label>慰勞假天數</label><input type="text" inputmode="numeric" pattern="[0-9]{1,2}" name="comfort" value="3"></div>
+    </div>
+    <p class="muted" style="margin:6px 0">新增後按他的「產生綁定碼」，請他在 LINE 輸入「綁定 綁定碼」。</p>
+    <button>新增人員</button>
+  </form>
+</details>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "admin_base.html" %}
+{% block title %}申請 #{{ r.id }}{% endblock %}
+{% block body %}
+<p><a href="/admin">← 回申請列表</a></p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <h1>申請 #{{ r.id }} <span class="tag {{ r.status }}">{{ r.status }}</span></h1>
+  <table>
+    <tr><th style="width:130px">申請人</th><td>{{ r.unit_name }} {{ r.rank }} {{ r.name }}（{{ r.role }}）</td></tr>
+    <tr><th>假別 / 日期</th><td>{{ r.leave_type }}　{{ r.start_date }} ~ {{ r.end_date }}（{{ r.days }} 天）</td></tr>
+    <tr><th>事由</th><td>{{ r.reason or "（未填）" }}</td></tr>
+    <tr><th>證明文件</th><td>{% if r.attachment %}<a href="/admin/files/{{ r.attachment }}" target="_blank">開啟檔案</a>{% else %}（無）{% endif %}</td></tr>
+    <tr><th>過去被調整次數</th><td>{{ r.adjust_count }} 次</td></tr>
+    {% if r.status == "已核准" %}
+    <tr><th>工作交接</th><td>{{ "✅ 已回報完成" if r.handover_done else "尚未回報" }}</td></tr>
+    {% endif %}
+    {% if r.admin_note %}<tr><th>先前說明</th><td>{{ r.admin_note }}</td></tr>{% endif %}
+    <tr><th>送出 / 更新</th><td class="muted">{{ r.created_at }} / {{ r.updated_at }}</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>人力檢查（核准這筆之後）</h2>
+  <table>
+    <tr><th>日期</th><th>單位人數</th><th>已休 / 申請中</th><th>核准後留守</th><th>最低留守</th></tr>
+    {% for d in days %}
+    <tr>
+      <td>{{ d.date }}</td><td>{{ d.headcount }}</td>
+      <td>{% for p in d.on_leave %}{{ p.name }}<span class="muted">（{{ p.status }}）</span>{% if not loop.last %}、{% endif %}{% else %}—{% endfor %}</td>
+      <td class="{% if d.short %}short{% endif %}">{{ d.after }}{% if d.short %} ⚠ 不足{% endif %}</td>
+      <td>{{ d.min_on_duty }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  {% if conflict %}
+  <h2 style="margin-top:18px">排休建議（僅供參考，由你決定）</h2>
+  <p>人力不足時，以<b>過去被要求調整次數較少</b>的人優先調整，避免總是同一個人讓步：</p>
+  <table>
+    <tr><th>順序</th><th>人員</th><th>過去被調整次數</th><th>申請</th></tr>
+    {% for p in fairness %}
+    <tr><td>{{ loop.index }}</td><td>{{ p.name }}</td><td>{{ p.adjust_count }}</td>
+      <td><a href="/admin/request/{{ p.request_id }}">#{{ p.request_id }}</a> <span class="tag {{ p.status }}">{{ p.status }}</span></td></tr>
+    {% endfor %}
+  </table>
+  <p>可提供的替代日期：{{ alternatives|join("、") or "21 天內找不到人力足夠的日期" }}</p>
+  {% endif %}
+</div>
+
+{% if own %}
+<div class="card" style="background:#fff6e5"><b>這是你自己的申請</b>：不能自己審核、指定代理人或做其他決定，請其他行政人員處理。</div>
+{% endif %}
+
+{% if r.status in ("待審核", "審核中", "已核准") and not own %}
+<form class="card" id="deputy" method="post" action="/admin/request/{{ r.id }}/deputy">
+  <h2>代理人</h2>
+  <p>目前：{{ r.deputy_name or "尚未指定" }}</p>
+  {% if dep_check.bad %}<p class="error">⚠ 目前的代理人不符合規定：申請人是{{ dep_check.cls }}，{{ dep_check.bad_text }}。請改指定{{ dep_check.allowed }}。</p>{% endif %}
+  {% if dep_check.fallback %}<p class="notice">同單位沒有其他軍官可以代理（沒有人或同期間都在休假），所以也列出士官。</p>{% endif %}
+  {% if not deputies %}<p class="notice">同單位沒有其他{{ dep_check.allowed }}可以當代理人（代理人要同為軍官、同為士官或同為兵）。請先到「人員與綁定」確認名單。</p>{% endif %}
+  <div class="row">
+    <select name="deputy_id" style="width:auto">
+      <option value="0">（不指定）</option>
+      {% for d in deputies %}<option value="{{ d.id }}" {% if d.busy %}disabled{% endif %} {% if d.id == r.deputy_id %}selected{% endif %}>{{ d.label }}{% if d.busy %}（同期間休假）{% endif %}</option>{% endfor %}
+    </select>
+    <button class="secondary">儲存並通知代理人</button>
+  </div>
+  <p class="muted">只列出同單位、{{ dep_check.allowed }}的人員（同職務的排在前面），同期間也在休假的人不能選。</p>
+</form>
+{% endif %}
+
+{% if r.status in ("待審核", "審核中") and not own %}
+<form class="card" method="post">
+  <h2>審核</h2>
+  <div class="row"><button type="button" class="ai" id="ai-btn"
+    onclick="askAI('/admin/ai/review/{{ r.id }}', null, document.getElementById('ai-box'), d => {
+      document.getElementById('ai-box').innerHTML = aiHTML('AI 審核助手', d.recommendation, d.text, d.source);
+    })">🤖 請 AI 分析這筆申請</button>
+    <span class="muted">AI 會整理人力、文件、公平性，提出建議；不會替你按任何按鈕。</span></div>
+  <div class="ai-box" id="ai-box" style="{{ '' if ai else 'display:none' }}">
+    {% if ai %}<div class="ai-title">🤖 AI 審核助手<span class="ai-rec">建議：{{ ai.recommendation }}</span></div>
+    <div>{{ ai.text }}</div><div class="ai-foot">{{ ai.created_at[:16] }} 的分析。僅供參考，最後由你決定。</div>{% endif %}
+  </div>
+  <label for="note">給申請人的說明（會透過 LINE 傳送，請勿寫入敏感資料）</label>
+  <textarea id="note" name="note" placeholder="例如：建議改到 12/28～12/29"></textarea>
+  <div class="row" style="margin-top:12px">
+    {% if r.status == "待審核" %}<button name="action" value="review" class="secondary">標記為審核中</button>{% endif %}
+    <button name="action" value="approve">核准</button>
+    <button name="action" value="return" class="warn">退回補件</button>
+    {% if conflict %}<button name="action" value="adjust" class="warn">因人力不足請他改期（調整次數 +1）</button>{% endif %}
+    <button name="action" value="reject" class="danger">駁回</button>
+  </div>
+</form>
+{% endif %}
+
+<div class="card">
+  <h2>處理紀錄</h2>
+  <table>{% for e in events %}<tr><td class="muted" style="width:170px">{{ e.created_at }}</td><td>{{ e.action }}</td><td class="muted">{% if e.actor %}行政人員 {{ e.actor }}{% endif %}</td></tr>{% else %}<tr><td class="muted">沒有紀錄</td></tr>{% endfor %}</table>
+</div>
+{% endblock %}

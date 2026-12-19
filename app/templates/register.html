@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}新增人員{% endblock %}
+{% block body %}
+<div class="card" style="max-width:520px;margin:0 auto">
+  <h1>新增人員</h1>
+  <p class="muted">填好以下資料，按「新增人員」就會加入排休小助理，並自動連結你的 LINE。</p>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <form method="post" action="/register/{{ token }}">
+    <label>姓名</label>
+    <input type="text" name="name" required maxlength="20" value="{{ f.name or '' }}">
+    <label>階級</label>
+    <input type="text" name="rank" required maxlength="10" placeholder="例如：上兵" value="{{ f.rank or '' }}">
+    <label>職務</label>
+    <input type="text" name="role" required maxlength="10" placeholder="例如：駕駛" value="{{ f.role or '' }}">
+    <label>單位</label>
+    {% set other = f.unit_name or (units|length == 0) %}
+    <select name="unit_id" id="unit_id" onchange="toggleUnit()">
+      {% for u in units %}<option value="{{ u.id }}" {% if f.unit_id == u.id and not other %}selected{% endif %}>{{ u.name }}</option>{% endfor %}
+      <option value="0" {% if other %}selected{% endif %}>其他（自己填寫）</option>
+    </select>
+    <input type="text" name="unit_name" id="unit_name" maxlength="20" placeholder="填你的單位名稱，例如：第三連"
+           value="{{ f.unit_name or '' }}" style="margin-top:8px{% if not other %};display:none{% endif %}">
+    <script>
+      function toggleUnit() {
+        const other = document.getElementById("unit_id").value === "0";
+        const box = document.getElementById("unit_name");
+        box.style.display = other ? "" : "none";
+        box.required = other;
+        if (other) box.focus();
+      }
+      toggleUnit();
+    </script>
+    <p class="muted">榮譽假、慰勞假天數會由行政人員幫你設定，設定好會用 LINE 通知你。事假、病假、婚假、喪假、陪產假會自動帶入規定的額度。</p>
+    <button style="width:100%;padding:12px;font-size:16px">新增人員</button>
+  </form>
+  <p class="notice" style="margin-top:14px">這個連結只能你自己使用，填完就失效。資料若有錯，請告訴行政人員修改。</p>
+</div>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "admin_base.html" %}
+{% block title %}排休月曆{% endblock %}
+{% block body %}
+<style>
+  .cal { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; }
+  .cal .wd { font-size:13px; color:#6b7466; text-align:center; padding:4px 0; font-weight:600; }
+  .cal .wd.we { color:var(--red); }
+  .day { border:1px solid var(--line); border-radius:6px; min-height:104px; padding:6px 7px; font-size:13px; background:#fff; position:relative; }
+  .day.out { background:#f7f8f6; color:#a3aa9f; }
+  .day.out .who, .day.out .duty { opacity:.55; }
+  .day.today { outline:2px solid var(--green); outline-offset:-1px; }
+  .day.hol, .day.we { background:#fbf7f6; }
+  .day .num { font-weight:600; font-size:14px; }
+  .day.we .num, .day.hol .num { color:var(--red); }
+  .day .hname { font-size:11px; color:var(--red); margin-left:4px; }
+  .day .duty { float:right; font-size:12px; border-radius:8px; padding:0 6px; background:#e7f3e8; color:var(--green); }
+  .day .duty.tight { background:#fdf1e0; color:var(--amber); font-weight:400; }
+  .day .duty.short { background:#fdecea; color:var(--red); }
+  .day .who { margin-top:4px; line-height:1.45; }
+  .day .who a { color:inherit; text-decoration:none; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .day .who a:hover { text-decoration:underline; }
+  .day .who .lt { color:#6b7466; font-size:11px; }
+  .day .who .pend { color:#6b7466; font-style:italic; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:#6b7466; margin:8px 0 12px; }
+  .legend span b { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+  .stat { display:inline-block; margin-right:22px; }
+  .stat b { font-size:22px; }
+  @media (max-width: 760px) { .day { min-height:70px; font-size:11px; } .day .who .lt { display:none; } }
+</style>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
+<div class="card">
+  <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <h1 style="margin:0">排休月曆・{{ cal.label }}</h1>
+    <div class="row">
+      <a class="btn secondary" href="/admin/calendar?unit={{ unit }}&month={{ cal.prev }}">‹ 上個月</a>
+      <a class="btn secondary" href="/admin/calendar?unit={{ unit }}">本月</a>
+      <a class="btn secondary" href="/admin/calendar?unit={{ unit }}&month={{ cal.next }}">下個月 ›</a>
+      <a class="btn" href="/admin/report?month={{ cal.ym }}">⬇ 下載 {{ cal.ym }} Excel 月報</a>
+    </div>
+  </div>
+  <div class="row" style="margin:12px 0 4px">
+    {% for u in units %}<a class="btn {% if u.id != unit %}secondary{% endif %}" href="/admin/calendar?unit={{ u.id }}&month={{ cal.ym }}">{{ u.name }}（最低留守 {{ u.min_on_duty }}）</a>{% endfor %}
+  </div>
+  <p style="margin:10px 0 0">
+    <span class="stat">本月休假人次 <b>{{ cal.leave_days }}</b></span>
+    <span class="stat">人力不足天數 <b {% if cal.short_days %}class="short"{% endif %}>{{ cal.short_days }}</b></span>
+    <span class="stat">國定假日 <b>{{ cal.holidays|length }}</b> 天</span>
+  </p>
+  <div class="legend">
+    <span><b style="background:#e7f3e8"></b>留守 / 總人數：足夠</span>
+    <span><b style="background:#fdf1e0"></b>剛好在下限</span>
+    <span><b style="background:#fdecea"></b>低於下限</span>
+    <span><span class="pend">斜體</span>＝待審核或審核中（也會佔用人力）</span>
+    <span style="color:var(--red)">紅色日期＝週末或國定假日</span>
+  </div>
+  <div class="cal">
+    {% for w in ["一","二","三","四","五","六","日"] %}<div class="wd {% if loop.index > 5 %}we{% endif %}">{{ w }}</div>{% endfor %}
+    {% for week in cal.weeks %}{% for c in week %}
+    <div class="day {% if not c.in_month %}out{% endif %} {% if c.today %}today{% endif %} {% if c.holiday %}hol{% elif c.weekend %}we{% endif %}"
+         title="{{ c.date }}{% if c.holiday %} {{ c.holiday }}{% endif %}：留守 {{ c.on_duty }} / {{ c.headcount }} 人（最低 {{ c.min_on_duty }}），休假 {{ c.on_leave|length }} 人">
+      <span class="num">{{ c.day }}</span>{% if c.holiday %}<span class="hname">{{ c.holiday }}</span>{% endif %}
+      <span class="duty {% if c.short %}short{% elif c.tight %}tight{% endif %}">{% if c.short %}⚠ {% endif %}{{ c.on_duty }}/{{ c.headcount }}</span>
+      <div class="who">
+        {% for p in c.on_leave[:5] %}
+        <a href="/admin/request/{{ p.id }}" class="{% if p.status != '已核准' %}pend{% endif %}">{{ p.name }} <span class="lt">{{ p.leave_type }}{% if p.status != '已核准' %}・{{ p.status }}{% endif %}</span></a>
+        {% endfor %}
+        {% if c.on_leave|length > 5 %}<span class="muted">還有 {{ c.on_leave|length - 5 }} 人</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}{% endfor %}
+  </div>
+  <p class="muted" style="margin-top:10px">點人名可以看那筆申請。滑鼠停在日期上會顯示當天人力。</p>
+</div>
+
+<div class="card" id="holidays">
+  <h2>{{ cal.ym[:4] }} 年國定假日</h2>
+  <p class="muted">依行政院人事行政總處公布的政府行政機關辦公日曆表（含補假和連假中的週末）。國定假日會標在月曆上，官兵想在「連假」「假日」休假時，系統建議日期也會算進去；請假天數仍以日曆天計算。
+    {% if request.state.admin_role != "主管" %}只有主管可以修改。{% endif %}</p>
+  <table>
+    <tr><th>日期</th><th>星期</th><th>名稱</th><th>設定者</th>{% if request.state.admin_role == "主管" %}<th></th>{% endif %}</tr>
+    {% for h in holidays %}
+    <tr>
+      <td>{{ h.day }}</td><td>{{ h.weekday }}</td><td>{{ h.name }}</td><td class="muted">{{ h.added_by or "" }}</td>
+      {% if request.state.admin_role == "主管" %}
+      <td><form method="post" action="/admin/holidays" onsubmit="return confirm('確定要移除 {{ h.day }} 的國定假日？')">
+        <input type="hidden" name="day" value="{{ h.day }}"><input type="hidden" name="unit" value="{{ unit }}"><input type="hidden" name="month" value="{{ cal.ym }}">
+        <button name="action" value="remove" class="secondary" style="padding:2px 10px">移除</button></form></td>
+      {% endif %}
+    </tr>
+    {% else %}<tr><td colspan="5" class="muted">這一年還沒有設定國定假日。</td></tr>{% endfor %}
+  </table>
+  {% if request.state.admin_role == "主管" %}
+  <form method="post" action="/admin/holidays" class="row" style="margin-top:12px">
+    <input type="hidden" name="unit" value="{{ unit }}"><input type="hidden" name="month" value="{{ cal.ym }}">
+    <input type="date" name="day" required>
+    <input type="text" name="name" placeholder="名稱，例如：颱風假、補假" maxlength="20" required style="width:220px">
+    <button name="action" value="add">新增／修改</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

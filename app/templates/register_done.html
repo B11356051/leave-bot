@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}新增人員{% endblock %}
+{% block body %}
+<div class="card" style="max-width:520px;margin:0 auto">
+  {% if error %}
+  <div class="error">{{ error }}</div>
+  {% else %}
+  <div class="ok">{{ name }}，你已經加入排休小助理！</div>
+  <p>可以關閉這個頁面回到 LINE，直接問我「我還剩幾天假？」或「我想申請下週五的榮譽假」。</p>
+  {% endif %}
+</div>
+{% endblock %}

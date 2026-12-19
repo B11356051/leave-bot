@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h1>排休小助理（國軍休假排程 AI Agent・課程模擬版）</h1>
+  <p>官兵用 LINE 查詢與申請，事由與文件在網頁表單填寫，行政人員在網頁後台審核。</p>
+  <div class="row">
+    {% if dev %}<a class="btn" href="/dev/chat">LINE 模擬器（測試用）</a>{% endif %}
+    <a class="btn secondary" href="/admin">行政人員後台</a>
+  </div>
+  <p class="muted" style="margin-top:14px">LINE 連線狀態：{% if line %}已設定{% else %}尚未設定（可先用模擬器測試）{% endif %}</p>
+  <p class="notice">本系統僅供課程展示，所有人員與休假資料皆為虛構，休假規定為簡化的模擬版本。</p>
+</div>
+{% endblock %}

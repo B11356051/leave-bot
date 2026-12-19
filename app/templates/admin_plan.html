@@ -1,0 +1,73 @@
+{% extends "admin_base.html" %}
+{% block title %}排休方案{% endblock %}
+{% block body %}
+{% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form class="card" method="get">
+  <h1>產生排休方案</h1>
+  <p class="muted">系統會把期間內「待審核、審核中」的申請排進去，確保每天不低於最低留守人數，並提供兩種方案讓你比較。最後由你決定要不要套用。</p>
+  <div class="row">
+    <select name="unit" style="width:auto">{% for u in units %}<option value="{{ u.id }}" {% if u.id == unit %}selected{% endif %}>{{ u.name }}（最低留守 {{ u.min_on_duty }}）</option>{% endfor %}</select>
+    <input type="date" name="start" value="{{ start }}" style="width:auto">
+    <span>到</span>
+    <input type="date" name="end" value="{{ end }}" style="width:auto">
+    <button>產生方案</button>
+  </div>
+</form>
+
+{% if plans and (plans[0].approve or plans[0].adjust) %}
+<div class="card">
+  <div class="row"><button type="button" class="ai"
+    onclick="const f = new FormData(); f.append('unit', '{{ unit }}'); f.append('start', '{{ start }}'); f.append('end', '{{ end }}');
+      askAI('/admin/ai/plan', f, document.getElementById('ai-box'), d => {
+        document.getElementById('ai-box').innerHTML = aiHTML('AI 方案說明', d.recommendation, d.text, d.source);
+      })">🤖 請 AI 比較兩個方案</button>
+    <span class="muted">AI 用白話說明兩個方案差在哪、對誰比較不公平。要不要套用由你決定。</span></div>
+  <div class="ai-box" id="ai-box" style="display:none"></div>
+</div>
+{% endif %}
+
+{% set unit_name = (units|selectattr("id", "equalto", unit)|map(attribute="name")|first) or "這個單位" %}
+{% if plans and not (plans[0].approve or plans[0].adjust) %}
+<div class="card">
+  <h2>沒有需要排的申請</h2>
+  <p>{{ start }} 到 {{ end }} 之間，<b>{{ unit_name }}</b>沒有「待審核」或「審核中」的申請，所以兩個方案都是空的。排休方案只處理還沒審核的申請，已核准的不會再排一次。</p>
+  <p style="margin-bottom:4px">目前各單位還沒審核的申請：</p>
+  <table>
+    <tr><th>單位</th><th>待審核／審核中</th><th>休假日期範圍</th><th></th></tr>
+    {% for u in pending.units %}
+    <tr><td>{{ u.name }}</td><td>{{ u.n }} 筆</td><td>{% if u.n %}{{ u.first }} ~ {{ u.last }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if u.n %}<a href="/admin/plan?unit={{ u.id }}&start={{ u.first }}&end={{ u.last }}">用這個範圍產生方案</a>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% if pending.drafts %}<p class="muted">另外有 {{ pending.drafts }} 筆是「草稿」：官兵在 LINE 建立了、但還沒在網頁送出，要送出後才會進來。</p>{% endif %}
+</div>
+{% else %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
+{% for p in plans %}
+<div class="card">
+  <h2>{{ p.name }}</h2>
+  <p class="muted">{{ p.desc }}</p>
+  <p><b>核准 {{ p.approve|length }} 筆</b>：
+    {% for r in p.approve %}<a href="/admin/request/{{ r.id }}">#{{ r.id }} {{ r.name }}</a>（{{ r.start_date }}~{{ r.end_date }}）{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}</p>
+  <p><b>請改期 {{ p.adjust|length }} 筆</b>：</p>
+  <table>
+    <tr><th>申請</th><th>過去被調整</th><th>建議改到</th></tr>
+    {% for r in p.adjust %}
+    <tr><td><a href="/admin/request/{{ r.id }}">#{{ r.id }} {{ r.name }}</a><br><span class="muted">{{ r.start_date }} ~ {{ r.end_date }}</span></td>
+      <td>{{ r.adjust_count }} 次</td><td>{{ r.alternatives|join("、") or "—" }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">不需要任何人改期</td></tr>{% endfor %}
+  </table>
+  {% if p.adjust %}<p class="muted">套用後，被改期的人調整次數最多會到 {{ p.max_adjust_count }} 次。</p>{% endif %}
+  {% if p.approve or p.adjust %}
+  <form method="post" action="/admin/plan/apply" onsubmit="return confirm('確定套用{{ p.name }}？會核准與通知相關人員。')">
+    <input type="hidden" name="unit" value="{{ unit }}"><input type="hidden" name="start" value="{{ start }}">
+    <input type="hidden" name="end" value="{{ end }}"><input type="hidden" name="key" value="{{ p.key }}">
+    <button>套用這個方案</button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

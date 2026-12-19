@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block header %}
+<header>
+  <b>排休小助理・行政後台</b>
+  <a href="/admin">總覽與審核</a>
+  <a href="/admin/proactive">AI 主動提醒</a>
+  <a href="/admin/plan">排休方案</a>
+  <a href="/admin/calendar">排休月曆</a>
+  <a href="/admin/swaps">換休</a>
+  <a href="/admin/inquiries">問題回覆</a>
+  <a href="/admin/announcements">公告</a>
+  <a href="/admin/soldiers">人員與綁定</a>
+  <a href="/admin/quota">假期天數</a>
+  <a href="/admin/metrics">統計儀表板</a>
+  <a href="/admin/admins">行政人員與備份</a>
+  <span style="margin-left:auto;opacity:.85">👤 {{ request.state.admin_name }}{% if request.state.admin_role == "主管" %}（主管）{% endif %}</span>
+  <a href="/admin/logout">登出</a>
+</header>
+<style>
+  .ai-box { background:#f3f6fb; border:1px solid #c9d6ea; border-left:4px solid #3d6fb6; border-radius:8px; padding:12px 14px; margin:10px 0; }
+  .ai-box .ai-title { font-weight:600; color:#2c4f86; margin-bottom:6px; }
+  .ai-box .ai-rec { display:inline-block; background:#3d6fb6; color:#fff; border-radius:10px; padding:1px 10px; font-size:13px; margin-left:6px; }
+  .ai-box .ai-foot { font-size:12px; color:#6b7466; margin-top:8px; }
+  button.ai { background:#3d6fb6; }
+</style>
+<script>
+// 呼叫後台 AI 助手。AI 只提供建議，不會自動執行任何動作。
+async function askAI(url, form, box, onDone) {
+  box.style.display = "block";
+  box.innerHTML = '<div class="ai-title">🤖 AI 分析中…（本機模型，約 10～30 秒）</div>';
+  try {
+    const res = await fetch(url, {method: "POST", body: form || new FormData(), credentials: "same-origin"});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    onDone(data);
+  } catch (e) {
+    box.innerHTML = '<div class="ai-title">🤖 AI 助手暫時無法使用</div><div class="muted">' + String(e.message || e) + '</div>';
+  }
+}
+function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+function aiHTML(title, rec, text, source, extra) {
+  return '<div class="ai-title">🤖 ' + title + (rec ? '<span class="ai-rec">建議：' + esc(rec) + '</span>' : '') + '</div>'
+    + '<div>' + esc(text).replace(/\n/g, "<br>") + '</div>' + (extra || '')
+    + '<div class="ai-foot">' + (source === "ai" ? "由本機 AI 撰寫，數字已經過程式檢查。" : "AI 無法使用或未通過檢查，以下為程式整理的摘要。")
+    + "僅供參考，最後由你決定。</div>";
+}
+</script>
+{% endblock %}

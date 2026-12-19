@@ -1,0 +1,52 @@
+{% extends "admin_base.html" %}
+{% block title %}AI 主動提醒{% endblock %}
+{% block body %}
+{% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div class="card">
+  <h1>🤖 AI 主動提醒</h1>
+  <p class="muted">AI 每天早上 8 點自己掃描一次：程式找出「未來兩週人力不足」「很久沒排休假」的情況，AI 判斷要提醒誰、建議哪一天、怎麼說。</p>
+  <table style="margin:8px 0">
+    <tr><th style="width:200px">很久沒休假（只是關心）</th><td>{% if auto %}<b>AI 直接發送</b>（每天最多 {{ auto_max }} 則，只發給已綁定 LINE 的人），你可以在下面看到發了什麼、官兵怎麼回{% else %}要你確認後才發送（.env 的 PROACTIVE_AUTO_SEND=0）{% endif %}</td></tr>
+    <tr><th>人力不足：請他考慮改期</th><td><b>一定要你確認</b>才發送，因為這是請某個人讓步；你可以先修改內容</td></tr>
+  </table>
+  <p class="muted">官兵回覆「好」才會改日期或建立申請，回覆「不用」就維持原狀。</p>
+  <form method="post" action="/admin/proactive/scan" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='AI 掃描中…（約 10～60 秒）'">
+    <button class="ai">🤖 請 AI 立即掃描</button>
+  </form>
+</div>
+
+{% for a in items %}
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">{{ "人力不足：請他考慮改期" if a.kind == "shortage" else "很久沒休假：提醒安排休假" }}
+      <span class="tag {{ '待審核' if a.status == '待確認' else ('已核准' if a.status == '已發送' else '') }}">{{ a.status }}</span>
+      {% if a.sent_by == "ai" %}<span class="tag" style="background:#3d6fb6;color:#fff">🤖 AI 自動發送</span>{% elif a.sent_by == "admin" %}<span class="tag">行政人員確認發送</span>{% endif %}</h2>
+    <span class="muted">#{{ a.id }}・{{ a.created_at[:16] }}</span>
+  </div>
+  <table style="margin-top:8px">
+    <tr><th style="width:120px">對象</th><td>{{ a.unit_name }} {{ a.rank }} {{ a.name }}</td></tr>
+    <tr><th>情況</th><td>{{ a.situation }}</td></tr>
+    <tr><th>AI 的建議</th><td>
+      {% if a.kind == "shortage" %}把申請 <a href="/admin/request/{{ a.request_id }}">#{{ a.request_id }}</a> 改到 {{ a.new_start }}{% if a.new_end != a.new_start %} ~ {{ a.new_end }}{% endif %}
+      {% else %}申請 {{ a.new_start }}{% if a.new_end != a.new_start %} ~ {{ a.new_end }}{% endif %} 的{{ a.leave_type }}{% endif %}
+      <div class="muted">理由：{{ a.reason }}{% if a.source != "ai" %}（AI 無法使用，程式整理）{% endif %}</div></td></tr>
+    {% if a.status == "已發送" %}<tr><th>官兵回覆</th><td>{{ a.reply or "還沒回覆" }}</td></tr>{% endif %}
+  </table>
+  {% if a.status == "待確認" %}
+  <form method="post" action="/admin/proactive/{{ a.id }}" style="margin-top:10px">
+    <label>要發送的 LINE 訊息（可以修改；系統會在最後加上「回覆好／不用」的說明）</label>
+    <textarea name="message" style="min-height:80px">{{ a.message }}</textarea>
+    <div class="row" style="margin-top:8px">
+      <button name="action" value="send">確認發送</button>
+      <button name="action" value="skip" class="secondary">略過</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="ai-box"><div class="ai-title">{{ "AI 自動發送的訊息" if a.sent_by == "ai" else "發送的訊息" }}{% if a.decided_at %}<span class="muted" style="font-weight:normal">（{{ a.decided_at[:16] }}{% if a.decided_by %}・{{ a.decided_by }} 確認{% endif %}）</span>{% endif %}</div><div>{{ a.message }}</div></div>
+  {% endif %}
+</div>
+{% else %}
+<div class="card muted">目前沒有 AI 主動提醒。按上面的按鈕讓 AI 立即掃描。</div>
+{% endfor %}
+{% endblock %}

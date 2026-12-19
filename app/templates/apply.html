@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}休假申請 #{{ r.id }}{% endblock %}
+{% block body %}
+<style>.req{display:inline-block;background:#c62828;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;font-weight:600;vertical-align:1px}</style>
+<div class="card">
+  <h1>休假申請 #{{ r.id }} <span class="tag {{ r.status }}">{{ r.status }}</span></h1>
+  <table>
+    <tr><th style="width:110px">申請人</th><td>{{ r.unit_name }} {{ r.rank }} {{ r.name }}</td></tr>
+    <tr><th>假別</th><td>{{ r.leave_type }}</td></tr>
+    <tr><th>日期</th><td>{{ r.start_date }} ~ {{ r.end_date }}（{{ r.days }} 天）</td></tr>
+    {% if r.admin_note %}<tr><th>行政人員說明</th><td>{{ r.admin_note }}</td></tr>{% endif %}
+  </table>
+</div>
+
+{% if r.status in ("草稿", "退回補件") %}
+<form class="card" method="post" enctype="multipart/form-data">
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <label for="reason">{% if need_reason %}{{ need_reason }} <span class="req">必填</span>{% else %}事由（選填）{% endif %}</label>
+  <textarea id="reason" name="reason" placeholder="只有行政人員看得到，不會出現在 LINE 上"{% if need_reason %} required{% endif %}>{{ r.reason or "" }}</textarea>
+
+  <label for="attachment">證明文件{% if need_doc %} <span class="req">必填</span>{% else %}（選填）{% endif %}</label>
+  {% if need_doc %}<p class="notice" style="margin:0 0 6px">{{ r.leave_type }}一定要上傳<b>{{ need_doc }}</b>，沒有上傳無法送出。</p>{% endif %}
+  <input id="attachment" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png"{% if need_doc and not r.attachment %} required{% endif %}>
+  {% if r.attachment %}<p class="muted">已上傳過檔案，不重新上傳就沿用原本的。</p>{% endif %}
+  <p class="muted">接受 PDF、JPG、PNG，5MB 以內。</p>
+
+  <p class="notice">送出後由行政人員審核，結果會用 LINE 通知你。AI 不會自動核准。</p>
+  <button type="submit">確認送出</button>
+</form>
+{% else %}
+<div class="card"><p>這筆申請目前是「{{ r.status }}」，不需要再填寫。進度可以在 LINE 輸入「查進度」。</p></div>
+{% endif %}
+{% endblock %}

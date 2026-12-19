@@ -1,0 +1,32 @@
+{% extends "admin_base.html" %}
+{% block title %}公告{% endblock %}
+{% block body %}
+{% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form class="card" method="post">
+  <h1>發布颱風與突發狀況公告</h1>
+  <p class="muted">請依官方公告（例如中央氣象署、上級單位通知）整理內容。系統會用 LINE 推播給已綁定的人員，並自動附上「是否調整休假或返營，依權責人員決定」。</p>
+  <label for="title">標題</label>
+  <input id="title" type="text" name="title" placeholder="例如：颱風警報，請留意返營安排">
+  <label for="content">內容</label>
+  <textarea id="content" name="content" placeholder="例如：中央氣象署已發布海上颱風警報，明日返營人員請留意交通狀況，返營時間如有調整將另行通知。"></textarea>
+  <label for="source">資料來源（網址或單位）</label>
+  <input id="source" type="text" name="source" placeholder="例如：中央氣象署 https://www.cwa.gov.tw">
+  <label for="unit">發送對象</label>
+  <select id="unit" name="unit_id" style="width:auto">
+    <option value="0">全部單位</option>
+    {% for u in units %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
+  </select>
+  <p style="margin-top:14px"><button onclick="return confirm('確定發送公告？')">發送公告</button></p>
+</form>
+<div class="card">
+  <h2>已發布的公告</h2>
+  <table>
+    <tr><th>時間</th><th>標題 / 內容</th><th>對象</th><th>送出人數</th></tr>
+    {% for a in items %}
+    <tr><td class="muted">{{ a.created_at[:16] }}</td><td><b>{{ a.title }}</b><br>{{ a.content }}{% if a.source %}<br><span class="muted">來源：{{ a.source }}</span>{% endif %}</td>
+      <td>{% if a.unit_id %}{% for u in units %}{% if u.id == a.unit_id %}{{ u.name }}{% endif %}{% endfor %}{% else %}全部{% endif %}</td><td>{{ a.sent_count }}{% if a.created_by %}<br><span class="muted">{{ a.created_by }}</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">還沒有公告</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}
